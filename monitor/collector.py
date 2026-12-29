@@ -11,6 +11,9 @@ from win32ctypes.pywin32 import win32cred, pywintypes
 from PyQt5.QtCore import QSettings
 
 
+CREDENTIAL_PREFIX = "GPU-Monitor/"
+
+
 @dataclass(frozen=True)
 class Host:
     name: str
@@ -56,7 +59,7 @@ def configure(name, address, port, user, previous=None):
 
 def target(host):
     identifier = host.user.encode("utf-8").hex()
-    return "GPU-Monitor/" + host.endpoint + "/" + identifier
+    return CREDENTIAL_PREFIX + host.endpoint + "/" + identifier
 
 
 def save_account(host, previous, value):
@@ -88,8 +91,37 @@ def remove(host):
 
 def credential_names(host):
     # 旧版部分凭据直接使用用户名作为标识，读取时核对账号以避免误用。
-    legacy = "GPU-Monitor/" + host.endpoint + "/" + host.user
+    legacy = CREDENTIAL_PREFIX + host.endpoint + "/" + host.user
     return target(host), legacy
+
+
+def saved_credential_names():
+    try:
+        entries = win32cred.CredEnumerate(CREDENTIAL_PREFIX + "*", 0)
+    except pywintypes.error as exc:
+        if exc.winerror == 1168:
+            return []
+        raise
+    return [entry["TargetName"] for entry in entries
+            if entry["Type"] == win32cred.CRED_TYPE_GENERIC
+            and entry["TargetName"].casefold().startswith(CREDENTIAL_PREFIX.casefold())]
+
+
+def clear_user_data():
+    # 卸载时包括已从服务器列表移除的账号和旧版凭据。
+    for name in saved_credential_names():
+        try:
+            win32cred.CredDelete(name, win32cred.CRED_TYPE_GENERIC, 0)
+        except pywintypes.error as exc:
+            if exc.winerror != 1168:
+                raise
+    if saved_credential_names():
+        raise OSError("仍有未删除的 GPU Monitor 凭据")
+    config = settings()
+    config.clear()
+    config.sync()
+    if config.status() != QSettings.NoError or config.allKeys():
+        raise OSError("无法清除 GPU Monitor 连接配置")
 
 
 def password(host):

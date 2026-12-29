@@ -1,3 +1,4 @@
+import ctypes
 import html
 from pathlib import Path
 import sys
@@ -487,6 +488,18 @@ class Dashboard(QWidget):
         event.accept()
 
 def main():
+    if sys.argv[1:] == ["--uninstall-cleanup"]:
+        try:
+            collector.clear_user_data()
+        except (OSError, collector.pywintypes.error):
+            return 1
+        return 0
+
+    # 安装和卸载程序通过此互斥量检测仍在运行的客户端。
+    create_mutex = ctypes.windll.kernel32.CreateMutexW
+    create_mutex.restype = ctypes.c_void_p
+    if not create_mutex(None, False, "GPU-Monitor-Running"):
+        raise ctypes.WinError()
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
     app.setStyleSheet("""

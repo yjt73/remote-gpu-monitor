@@ -57,6 +57,20 @@ python -m pip install -r requirements.txt
 
 重新打包前，请先关闭旧程序。若 PyInstaller 提示清空输出目录，请先确认其中只有可重新生成的发布文件。
 
+### 安装包与卸载
+
+如需在 Windows 的「已安装的应用」中管理 GPU Monitor，请安装 [Inno Setup 6](https://jrsoftware.org/isdl.php)，在已激活的虚拟环境中运行以下命令。
+
+```powershell
+.\build.ps1 -Installer
+```
+
+运行 `dist\GPU-Monitor-Setup-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\GPU-Monitor`。卸载前先关闭所有 GPU Monitor 窗口，再从「设置 → 应用 → 已安装的应用」选择 GPU Monitor，或运行安装目录下的 `unins000.exe`。
+
+确认卸载后，程序先删除当前 Windows 用户的 GPU Monitor 连接配置和全部关联的 SSH 凭据，包括旧账号留下的凭据。若清理失败，卸载会停止，可排查后重试。卸载仅影响本机数据，旧版历史记录和手动保存的截图仍保留。
+
+**安装版和便携版共用本机连接配置。** 卸载安装版后，便携版也需要重新添加服务器。仅删除便携版目录时，Windows 会保留连接和凭据。
+
 ## 发布 Windows 版
 
 在打包完成后运行以下命令，生成 `dist\GPU-Monitor-windows-x64.zip` 并输出 SHA-256 校验值。脚本使用现有构建产物，修改源码后请先重新打包。
