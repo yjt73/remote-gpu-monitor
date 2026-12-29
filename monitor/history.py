@@ -20,7 +20,7 @@ class LiveCharts(QWidget):
         self.timer.start(1000)
 
     def sizeHint(self):
-        return QSize(0, 150)
+        return QSize(0, 90 + 3 * self.fontMetrics().height())
 
     def refresh(self):
         now = time.monotonic()
@@ -30,8 +30,7 @@ class LiveCharts(QWidget):
 
     def record(self, data, interval):
         now = time.monotonic()
-        host = (data["cpu"], 100 * (1 - data["available"] / data["ram"]),
-                100 * data["swap_used"] / data["swap"] if data["swap"] else None)
+        host = (data["cpu"], 100 * (1 - data["available"] / data["ram"]))
         cards = {c["uuid"]: (c["util"], 100 * c["used"] / c["total"]
                              if c["total"] and c["used"] is not None else None)
                  for c in data["cards"]}
@@ -41,12 +40,12 @@ class LiveCharts(QWidget):
     def draw_axes(self, painter, left, width):
         painter.save()
         font = QFont(self.font())
-        font.setPixelSize(12)
+        font.setPixelSize(max(13, self.font().pixelSize() - 2))
         painter.setFont(font)
         metrics = painter.fontMetrics()
         line = metrics.height()
         x = left + 12 + metrics.horizontalAdvance("100%") + 9
-        top = 39
+        top = self.fontMetrics().height() + 20
         span = left + width - 16 - x
         height = self.height() - top - line - 15
         grid = QColor("#34414e")
@@ -77,7 +76,7 @@ class LiveCharts(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         now = time.monotonic()
         width = (self.width() - 12) / 2
-        for panel, names in enumerate((("CPU", "内存", "交换"), ("利用率", "显存"))):
+        for panel, names in enumerate((("CPU", "内存"), ("利用率", "显存"))):
             left = panel * (width + 12)
             painter.setPen(QColor("#34414e"))
             painter.setBrush(QColor("#1b232d"))
@@ -88,7 +87,7 @@ class LiveCharts(QWidget):
             if panel and latest:
                 current = latest[3].get(self.gpu)
             for index, name in enumerate(names):
-                color = QColor(("#44d9d1", "#78a7ff", "#c8a2ff")[index])
+                color = QColor(("#44d9d1", "#78a7ff")[index])
                 painter.setPen(QPen(color, 2))
                 path = QPainterPath()
                 last = None
@@ -110,5 +109,6 @@ class LiveCharts(QWidget):
                 value = current[index] if current else None
                 text = name + (f"   {value:.1f}%" if value is not None else "   —")
                 legend_width = (width - 32) / len(names)
-                painter.drawText(QRectF(left + 16 + index * legend_width, 6, legend_width, 24),
+                painter.drawText(QRectF(left + 16 + index * legend_width, 6, legend_width,
+                                        self.fontMetrics().height() + 2),
                                  Qt.AlignVCenter, text)

@@ -117,12 +117,11 @@ def collect():
     end, idle_end = cpu()
     with open("/proc/meminfo") as info:
         mem = {line.split(":")[0]: int(line.split()[1]) for line in info
-               if line.startswith(("MemTotal:", "MemAvailable:", "SwapTotal:", "SwapFree:"))}
+               if line.startswith(("MemTotal:", "MemAvailable:"))}
     disk = os.statvfs(sys.argv[1])
     return dict(driver=report.findtext("driver_version"), cuda=report.findtext("cuda_version"),
-                load=os.getloadavg(), cpu=100 * (1 - (idle_end-idle) / max(1, end-start)),
+                cpu=100 * (1 - (idle_end-idle) / max(1, end-start)),
                 ram=mem["MemTotal"]/1048576, available=mem["MemAvailable"]/1048576,
-                swap=mem["SwapTotal"]/1048576, swap_used=(mem["SwapTotal"]-mem["SwapFree"])/1048576,
                 disk=disk.f_blocks*disk.f_frsize/2**40, free=disk.f_bavail*disk.f_frsize/2**40,
                 process_error=process_error, cards=sorted(cards, key=lambda g: g["index"]))
 

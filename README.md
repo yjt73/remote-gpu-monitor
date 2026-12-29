@@ -2,7 +2,7 @@
 
 [![许可证 GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
 
-GPU Monitor 是一款 Windows 桌面工具，通过 SSH 查看 Linux 服务器上的 NVIDIA GPU、主机负载和进程。你可以在一个窗口里切换多台服务器，也可以用不同账号连接同一台服务器。
+GPU Monitor 是一款 Windows 桌面工具，通过 SSH 查看 Linux 服务器上的 NVIDIA GPU、主机资源和进程。你可以在一个窗口里切换多台服务器，也可以用不同账号连接同一台服务器。
 
 客户端使用 Python、PyQt5 和 Paramiko。每次刷新时，客户端通过 SSH 将采集脚本传给远端 `python3` 执行，读取 `nvidia-smi`、`ps` 和 `/proc` 的数据。服务器无需安装额外的监控服务或 `nvitop`。
 
@@ -10,7 +10,7 @@ GPU Monitor 是一款 Windows 桌面工具，通过 SSH 查看 Linux 服务器�
 
 - **多连接管理** 每个连接独立刷新和重连。默认每 5 秒更新，可选 2、5、10、30 或 60 秒，也可以点击「立即刷新」。
 - **GPU 状态** 查看型号、利用率、显存占用、显存带宽、温度、风扇转速、性能状态和功耗。点击 GPU 行可查看 PCI 地址、计算模式和显存时钟等参数。
-- **主机概览** 显示 CPU、内存、交换空间、1 分钟、5 分钟和 15 分钟负载，以及磁盘可用空间。新增连接默认查看登录用户主目录所在的文件系统。
+- **主机概览** 显示 CPU、内存和磁盘可用空间。新增连接默认查看登录用户主目录所在的文件系统。
 - **实时曲线** 同时显示主机资源和选中 GPU 的利用率、显存占用。最近 120 秒的采样仅保存在内存中，关闭程序后清空。
 - **进程列表** 按 GPU 查看 PID、用户、显存、SM 利用率、显存带宽、CPU、内存和运行时间。双击进程行可查看命令。
 
@@ -65,7 +65,7 @@ python -m pip install -r requirements.txt
 .\build.ps1 -Installer
 ```
 
-运行 `dist\GPU-Monitor-Setup-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\GPU-Monitor`。卸载前先关闭所有 GPU Monitor 窗口，再从「设置 → 应用 → 已安装的应用」选择 GPU Monitor，或运行安装目录下的 `unins000.exe`。
+运行 `dist\GPU-Monitor-Setup-x64.exe`，默认安装到当前用户的 `%LOCALAPPDATA%\Programs\GPU-Monitor`。安装时会在当前用户的桌面和开始菜单创建 GPU Monitor 快捷方式。卸载前先关闭所有 GPU Monitor 窗口，再从「设置 → 应用 → 已安装的应用」选择 GPU Monitor，或运行安装目录下的 `unins000.exe`。
 
 确认卸载后，程序先删除当前 Windows 用户的 GPU Monitor 连接配置和全部关联的 SSH 凭据，包括旧账号留下的凭据。若清理失败，卸载会停止，可排查后重试。卸载仅影响本机数据，旧版历史记录和手动保存的截图仍保留。
 
