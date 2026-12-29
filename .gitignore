@@ -12,6 +12,7 @@ gpu_deps/
 build/
 dist/
 /docs/
+/AGENTS.md
 *.lnk
 *.sqlite3*
 *-preview.png
