@@ -11,6 +11,7 @@ __pycache__/
 gpu_deps/
 build/
 dist/
+/docs/
 *.lnk
 *.sqlite3*
 *-preview.png
