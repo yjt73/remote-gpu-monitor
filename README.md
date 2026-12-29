@@ -1,5 +1,7 @@
 # GPU Monitor
 
+[![许可证 GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-blue.svg)](LICENSE)
+
 GPU Monitor 是一款 Windows 桌面工具，通过 SSH 查看 Linux 服务器上的 NVIDIA GPU、主机负载和进程。你可以在一个窗口里切换多台服务器，也可以用不同账号连接同一台服务器。
 
 客户端使用 Python、PyQt5 和 Paramiko。每次刷新时，客户端通过 SSH 将采集脚本传给远端 `python3` 执行，读取 `nvidia-smi`、`ps` 和 `/proc` 的数据。服务器无需安装额外的监控服务或 `nvitop`。
@@ -67,10 +69,16 @@ python -m pip install -r requirements.txt
 
 在 GitHub 上发布时，先推送对应版本的源码，再到仓库的 **Releases** 页面创建新版本。选择版本标签（例如 `v0.1.0`），填写更新说明，上传生成的 ZIP 作为附件，确认后发布。GitHub 自动生成的源码压缩包只包含仓库中的文件。详见 [GitHub 发布指南](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。
 
-公开分发前，请确认项目的授权方式。PyQt5 提供 GPL v3 和商业许可，参见 [PyQt 授权说明](https://www.riverbankcomputing.com/software/pyqt/intro)。
+发布 ZIP 时，请同时提供对应版本的源码和构建脚本。ZIP 根目录包含项目许可证 `LICENSE`。
 
 ## 常见问题
 
 - **连接失败** 检查 SSH 地址、端口和密码，并确认登录后可以执行 `python3 --version` 和 `nvidia-smi`。断线后，界面会保留最近一次采样并显示最后更新时间。
 - **部分指标显示「—」** 驱动或账号权限可能限制部分指标。进程的 SM 利用率和显存带宽依赖 `nvidia-smi pmon`，进程 CPU 百分比来自 `ps`，表示进程启动以来的平均值。
 - **SSH 主机指纹变化** 程序会停止连接。请先联系服务器管理员核实主机密钥变更。
+
+## 许可证
+
+GPU Monitor 采用 [GNU 通用公共许可证第 3 版](LICENSE)（`GPL-3.0-only`）。你可以使用、研究、修改和再分发本项目。分发修改版时，请保留许可声明、标明修改内容，并按 GPL v3 提供相应源码。
+
+项目依赖的第三方组件遵循各自的许可证。
