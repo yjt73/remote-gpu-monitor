@@ -71,6 +71,23 @@ python -m pip install -r requirements.txt
 
 **安装版和便携版共用本机连接配置。** 卸载安装版后，便携版也需要重新添加服务器。仅删除便携版目录时，Windows 会保留连接和凭据。
 
+### 为安装包签名
+
+使用本地代码签名证书时，先安装 [Windows SDK](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)，将 `signtool.exe` 所在目录加入 PATH。证书及其私钥须能通过当前用户的 Windows 个人证书库访问。用下面的命令查看证书指纹。
+
+```powershell
+Get-ChildItem Cert:\CurrentUser\My -CodeSigningCert | Select-Object Subject, Thumbprint, NotAfter
+```
+
+将下面的占位符换成证书指纹和签发机构提供的 RFC 3161 时间戳地址。脚本会先签名主程序，再由 Inno Setup 签名安装包和卸载程序，最后验证安装包签名。
+
+```powershell
+.\build.ps1 -Installer -SigningThumbprint '<证书指纹>' -TimestampUrl '<时间戳地址>'
+signtool verify /pa /tw /v .\dist\GPU-Monitor-Setup-x64.exe
+```
+
+不传签名参数时仍生成普通安装包。使用 [SignPath Foundation](https://signpath.org/apply) 免费服务时，按其要求配置可验证的自动构建和签名审批流程。
+
 ## 发布 Windows 版
 
 在打包完成后运行以下命令，生成 `dist\GPU-Monitor-windows-x64.zip` 并输出 SHA-256 校验值。脚本使用现有构建产物，修改源码后请先重新打包。
