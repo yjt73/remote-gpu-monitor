@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.log
+*.ini
+gpu_deps/
+build/
+dist/
+*.lnk
+*.sqlite3*
+*-preview.png
+history-test.png

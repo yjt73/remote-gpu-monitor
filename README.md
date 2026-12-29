@@ -1,0 +1,76 @@
+# GPU Monitor
+
+GPU Monitor 是一款 Windows 桌面工具，通过 SSH 查看 Linux 服务器上的 NVIDIA GPU、主机负载和进程。你可以在一个窗口里切换多台服务器，也可以用不同账号连接同一台服务器。
+
+客户端使用 Python、PyQt5 和 Paramiko。每次刷新时，客户端通过 SSH 将采集脚本传给远端 `python3` 执行，读取 `nvidia-smi`、`ps` 和 `/proc` 的数据。服务器无需安装额外的监控服务或 `nvitop`。
+
+## 功能
+
+- **多连接管理** 每个连接独立刷新和重连。默认每 5 秒更新，可选 2、5、10、30 或 60 秒，也可以点击「立即刷新」。
+- **GPU 状态** 查看型号、利用率、显存占用、显存带宽、温度、风扇转速、性能状态和功耗。点击 GPU 行可查看 PCI 地址、计算模式和显存时钟等参数。
+- **主机概览** 显示 CPU、内存、交换空间、1 分钟、5 分钟和 15 分钟负载，以及磁盘可用空间。新增连接默认查看登录用户主目录所在的文件系统。
+- **实时曲线** 同时显示主机资源和选中 GPU 的利用率、显存占用。最近 120 秒的采样仅保存在内存中，关闭程序后清空。
+- **进程列表** 按 GPU 查看 PID、用户、显存、SM 利用率、显存带宽、CPU、内存和运行时间。双击进程行可查看命令。
+
+## 安装和运行
+
+### 环境要求
+
+- **Windows 客户端** 从源码运行或打包需要 Python 和 PowerShell。项目已在 Windows 11、Python 3.14.9 下验证。
+- **Linux 服务器** 需要可用的 SSH 密码登录账号、Python 3、`ps` 和 NVIDIA 驱动。登录账号应能运行 `nvidia-smi` 并读取 `/proc` 中的主机信息。
+
+### 从源码启动
+
+下载或克隆本项目，在项目根目录打开 PowerShell。首次运行时创建虚拟环境并安装 [依赖](requirements.txt)。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+.\run.ps1
+```
+
+再次启动时，先激活虚拟环境，再运行 `.\run.ps1`。启动脚本会自动定位 Qt 平台插件。
+
+### 添加服务器
+
+1. 点击「添加服务器」，输入 IPv4 或 IPv6 地址、SSH 端口、用户名和密码。端口默认是 `22`，服务器名称可留空。
+2. 点击「连接并保存」。首次连接时，将窗口中的 SSH 主机指纹与管理员提供的指纹核对一致后再确认。
+3. 首次采集成功后，程序会在本机保存连接配置和主机公钥，密码存入 Windows 凭据管理器。之后可通过标签页切换连接。
+
+同一地址和端口可以添加多个账号。编辑已有连接时，密码留空会使用该账号已保存的密码。删除连接会同时删除该账号在本机保存的凭据。
+
+## 打包 Windows EXE
+
+在项目根目录激活已安装依赖的虚拟环境，运行以下命令。
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+.\build.ps1
+```
+
+脚本使用 [GPU-Monitor.spec](GPU-Monitor.spec) 和 PyInstaller 生成目录式发布包。打包完成后，双击 `dist\dev\GPU-Monitor\GPU-Monitor.exe` 即可运行。
+
+**复制时请保留整个 `dist\dev\GPU-Monitor\` 目录。** 其中的 `_internal\` 包含 Qt 插件、Python 运行库和远程采集脚本。使用打包版的 Windows 电脑无需另装 Python。
+
+重新打包前，请先关闭旧程序。若 PyInstaller 提示清空输出目录，请先确认其中只有可重新生成的发布文件。
+
+## 发布 Windows 版
+
+在打包完成后运行以下命令，生成 `dist\GPU-Monitor-windows-x64.zip` 并输出 SHA-256 校验值。脚本使用现有构建产物，修改源码后请先重新打包。
+
+```powershell
+.\release.ps1
+```
+
+用户下载 ZIP 后，完整解压到一个新目录，双击 `bin\GPU-Monitor.exe`。运行库随程序保存在同级的 `bin\_internal\` 中。
+
+在 GitHub 上发布时，先推送对应版本的源码，再到仓库的 **Releases** 页面创建新版本。选择版本标签（例如 `v0.1.0`），填写更新说明，上传生成的 ZIP 作为附件，确认后发布。GitHub 自动生成的源码压缩包只包含仓库中的文件。详见 [GitHub 发布指南](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)。
+
+公开分发前，请确认项目的授权方式。PyQt5 提供 GPL v3 和商业许可，参见 [PyQt 授权说明](https://www.riverbankcomputing.com/software/pyqt/intro)。
+
+## 常见问题
+
+- **连接失败** 检查 SSH 地址、端口和密码，并确认登录后可以执行 `python3 --version` 和 `nvidia-smi`。断线后，界面会保留最近一次采样并显示最后更新时间。
+- **部分指标显示「—」** 驱动或账号权限可能限制部分指标。进程的 SM 利用率和显存带宽依赖 `nvidia-smi pmon`，进程 CPU 百分比来自 `ps`，表示进程启动以来的平均值。
+- **SSH 主机指纹变化** 程序会停止连接。请先联系服务器管理员核实主机密钥变更。
