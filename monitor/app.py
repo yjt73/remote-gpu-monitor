@@ -319,18 +319,19 @@ class MetricTile(QFrame):
         super().__init__()
         self.setObjectName("tile")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(6)
-        layout.addWidget(label(title, "color: #8D9EB2;"))
+        layout.setContentsMargins(16, 10, 16, 10)
+        layout.setSpacing(8)
         row = QHBoxLayout()
-        self.amount = label("—")
-        self.amount.setObjectName("amount")
-        self.detail = label("", "color: #8D9EB2;")
-        row.addWidget(self.amount)
+        row.addWidget(label(title, "color: #91A3B9;"))
         row.addStretch()
+        self.amount = label("—")
+        self.amount.setObjectName("reading")
+        self.detail = label("", "color: #91A3B9; font-size: 13px;")
+        row.addWidget(self.amount)
         row.addWidget(self.detail)
         layout.addLayout(row)
         self.bar = QProgressBar()
+        self.bar.setObjectName("hostBar")
         self.bar.setRange(0, 1000)
         self.bar.setTextVisible(False)
         self.bar.setFixedHeight(4)
@@ -351,32 +352,54 @@ class GPUCard(QFrame):
         super().__init__()
         self.setObjectName("tile")
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(16, 12, 16, 12)
-        layout.setSpacing(16)
+        layout.setContentsMargins(20, 16, 20, 16)
+        layout.setSpacing(20)
         self.fields = {}
-        for name in ("利用率", "剩余显存", "显存占用", "温度", "功耗"):
+        self.bars = {}
+        self.notes = {}
+        for name in ("GPU 利用率", "剩余显存", "温度", "功耗"):
+            if self.fields:
+                divider = QFrame()
+                divider.setObjectName("divider")
+                divider.setFixedWidth(1)
+                layout.addWidget(divider)
             column = QVBoxLayout()
-            column.setSpacing(4)
-            column.addWidget(label(name, "color: #8D9EB2;"))
+            column.setSpacing(6)
+            column.addWidget(label(name, "color: #91A3B9;"))
             field = label("—")
-            field.setObjectName("amount" if name in ("利用率", "剩余显存") else "reading")
+            core = name in ("GPU 利用率", "剩余显存")
+            field.setObjectName("amount" if core else "readingLarge")
             column.addWidget(field)
             self.fields[name] = field
-            layout.addLayout(column, 2 if name in ("剩余显存", "显存占用", "功耗") else 1)
-        self.stats = label("", "color: #8D9EB2;")
-        self.stats.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
-        self.stats.setToolTip("最近 120 秒有效采样的算术平均利用率和最高显存占用")
-        layout.addWidget(self.stats)
+            if core:
+                bar = QProgressBar()
+                bar.setRange(0, 1000)
+                bar.setTextVisible(False)
+                bar.setFixedHeight(5)
+                bar.setObjectName("memoryBar" if name == "剩余显存" else "gpuBar")
+                self.bars[name] = bar
+                column.addWidget(bar)
+            else:
+                column.addStretch()
+            note = label("", "font-size: 12px; color: #91A3B9;")
+            self.notes[name] = note
+            column.addWidget(note)
+            layout.addLayout(column, 3 if core else 2)
+        self.bars["剩余显存"].setToolTip("进度条表示已用显存占比")
+        self.notes["剩余显存"].setToolTip("峰值为最近 120 秒内的最高显存占用")
 
     def show_card(self, card):
         used, total = card["used"], card["total"]
         usage, free = memory(used, total)
         fields = self.fields
-        fields["利用率"].setText(value(card["util"], "%"))
+        fields["GPU 利用率"].setText(value(card["util"], "%"))
         fields["剩余显存"].setText(free)
-        fields["显存占用"].setText(usage)
+        self.usage = usage
+        self.bars["GPU 利用率"].setValue(round((card["util"] or 0) * 10))
+        self.bars["剩余显存"].setValue(round(used / total * 1000) if total and used is not None else 0)
         fields["温度"].setText(value(card["temp"], " °C"))
-        fields["功耗"].setText(f"{value(card['watts'], ' W')} / {value(card['limit'], ' W')}")
+        fields["功耗"].setText(value(card["watts"], " W"))
+        self.notes["功耗"].setText("上限 " + value(card["limit"], " W"))
         fields["温度"].setStyleSheet("color: #F59E0B;" if (card["temp"] or 0) >= 80 else "")
 
 
@@ -392,7 +415,9 @@ class Server(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
-        head = QHBoxLayout()
+        self.header = QWidget()
+        head = QHBoxLayout(self.header)
+        head.setContentsMargins(0, 0, 0, 0)
         self.status = label("正在采集本机数据…" if host is None else "正在连接…")
         self.status.setWordWrap(True)
         head.addWidget(self.status, 1)
@@ -404,7 +429,7 @@ class Server(QWidget):
             remove = QPushButton("删除")
             remove.clicked.connect(lambda: dashboard.remove(self))
             head.addWidget(remove)
-        layout.addLayout(head)
+        layout.addWidget(self.header)
 
         self.metrics = QWidget()
         layout.addWidget(self.metrics, 1)
@@ -416,7 +441,6 @@ class Server(QWidget):
         self.system = [MetricTile(title) for title in ("CPU 利用率", "内存占用", "可用磁盘")]
         for tile in self.system:
             summary.addWidget(tile, 1)
-        layout.addLayout(summary)
 
         gpu_header = QHBoxLayout()
         self.gpu_name = label("")
@@ -447,6 +471,7 @@ class Server(QWidget):
         self.gpus.setAccessibleDescription("双击 GPU 行查看详情")
         layout.addWidget(self.gpus)
         self.gpus.hide()
+        layout.addLayout(summary)
         self.charts = LiveCharts()
         self.charts.expired.connect(self.update_statistics)
         layout.addWidget(self.charts, 1)
@@ -478,6 +503,8 @@ class Server(QWidget):
         threading.Thread(target=self.feed.run, daemon=True).start()
 
     def error(self, message):
+        self.header.show()
+        self.dashboard.update_time(self, "")
         self.charts.disconnected = True
         self.status.setStyleSheet("color: #EF4444;")
         self.dashboard.set_status(self, "离线")
@@ -498,8 +525,10 @@ class Server(QWidget):
         self.status.setStyleSheet("color: #8D9EB2;")
         self.dashboard.set_status(self, "在线")
         host = self.feed.host
+        self.header.setVisible(host is not None or not data["cards"])
+        self.dashboard.update_time(self, self.last if host is None else "")
         source = "Windows" if host is None else f"{host.user} @ {host.endpoint}"
-        self.status.setText(f"{source}    ·    更新于 {self.last}")
+        self.status.setText(f"更新于 {self.last}" if host is None else f"{source}    ·    更新于 {self.last}")
         if not data["cards"]:
             self.status.setText(self.status.text() + "    ·    未检测到 GPU")
         self.versions = {key: data.get(key) for key in ("driver", "cuda")}
@@ -527,10 +556,10 @@ class Server(QWidget):
         self.processes.verticalHeader().setDefaultSectionSize(34)
         header = self.gpus.horizontalHeader().sizeHint().height()
         height = self.dashboard.height()
-        available = height - 640
+        available = height - 660
         visible_rows = max(1, min(8, len(self.cards), available // row_height))
         self.gpus.setFixedHeight(header + 2 + row_height * visible_rows)
-        self.charts.setFixedHeight(max(116, min(220, height - 660)))
+        self.charts.setFixedHeight(max(116, min(220, height - 638)))
 
     def change_gpu_view(self, compact):
         self.gpu_card.setVisible(not compact and bool(self.cards))
@@ -593,8 +622,10 @@ class Server(QWidget):
     def update_statistics(self):
         average, peak = self.charts.statistics()
         peak_gib = peak / 1024 if peak is not None else None
-        self.gpu_card.stats.setText(f"近 120 秒平均  {value(average, '%', 1)}\n"
-                                    f"显存峰值  {value(peak_gib, ' GiB', 1)}")
+        self.gpu_card.notes["GPU 利用率"].setText(f"近 120 秒平均  {value(average, '%', 1)}")
+        if self.cards:
+            self.gpu_card.notes["剩余显存"].setText(
+                f"已用 {self.gpu_card.usage}  ·  峰值 {value(peak_gib, ' GiB', 1)}")
 
     def show_gpu_details(self, row, col):
         if 0 <= row < len(self.cards):
@@ -627,7 +658,8 @@ class Server(QWidget):
             command = job.get("command") or "—"
             program = job.get("program") or command
             fields = (str(index), job["pid"], job.get("kind") or "—", job.get("user") or "—",
-                      value(job["memory"], " MiB"), value(job.get("sm"), ""),
+                      value(job["memory"] / 1024 if job["memory"] is not None else None, " GiB", 2),
+                      value(job.get("sm"), ""),
                       value(job.get("bandwidth"), ""), value(job.get("cpu"), "", 1),
                       value(job.get("ram"), "", 1), job.get("elapsed") or "—", program if local else command)
             for col, text in enumerate(fields):
@@ -769,17 +801,17 @@ class Dashboard(QWidget):
         super().__init__()
         self.setWindowTitle("GPU 监控")
         self.setMinimumSize(1060, 680)
-        self.resize(1320, 900)
+        self.resize(1280, 840)
         page = QHBoxLayout(self)
         page.setContentsMargins(0, 0, 0, 0)
         page.setSpacing(0)
         sidebar = QFrame()
         sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(192)
+        sidebar.setFixedWidth(200)
         navigation = QVBoxLayout(sidebar)
-        navigation.setContentsMargins(10, 8, 10, 10)
+        navigation.setContentsMargins(12, 20, 12, 20)
         navigation.setSpacing(0)
-        title = label("GPU Monitor", "font-size: 16px; font-weight: bold; padding-left: 2px;")
+        title = label("GPU Monitor", "font-size: 19px; font-weight: bold; padding-left: 8px;")
         navigation.addWidget(title)
         navigation.addSpacing(28)
         navigation.addWidget(label("服务器连接", "font-size: 13px; color: #8D9EB2; padding-left: 1px;"))
@@ -812,13 +844,16 @@ class Dashboard(QWidget):
         settings.clicked.connect(self.settings_dialog.open)
         page.addWidget(sidebar)
         layout = QVBoxLayout()
-        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setContentsMargins(28, 20, 28, 20)
         layout.setSpacing(16)
         page.addLayout(layout, 1)
         top = QHBoxLayout()
+        top.setSpacing(20)
         self.heading = label("")
         self.heading.setObjectName("title")
         top.addWidget(self.heading)
+        self.updated = label("", "font-size: 13px; color: #91A3B9;")
+        top.addWidget(self.updated)
         top.addStretch()
         top.addWidget(label("刷新间隔", "color: #8D9EB2;"))
         self.interval = MonitorComboBox()
@@ -857,11 +892,18 @@ class Dashboard(QWidget):
     def switch_server(self, row):
         if 0 <= row < len(self.servers):
             self.stack.setCurrentIndex(row)
+            server = self.servers[row]
+            self.update_time(server, server.last if server.feed.host is None and not server.charts.disconnected else "")
             title = self.tabs.item(row).text()
             self.heading.setText(self.heading.fontMetrics().elidedText(title, Qt.ElideRight, 400))
             self.heading.setToolTip(html.escape(title))
         else:
             self.heading.clear()
+            self.updated.clear()
+
+    def update_time(self, server, stamp):
+        if self.stack.currentWidget() is server:
+            self.updated.setText(f"更新于 {stamp}" if stamp else "")
 
     def set_status(self, server, status):
         if server in self.servers:
@@ -971,8 +1013,8 @@ def main():
     app.setWindowIcon(QIcon(str(Path(__file__).with_name("gpu-monitor.ico"))))
     app.setStyle("Fusion")
     app.setStyleSheet("""
-        QWidget {font-family: 'Microsoft YaHei UI'; font-size: 14px; color: #E2E8F0;
-                 background: #10151D;}
+        QWidget {font-family: 'Microsoft YaHei UI'; font-size: 14px; color: #E1E9F5;
+                 background: #0F151E;}
         QFrame#sidebar, QFrame#sidebar QLabel, QListWidget {
                  background: #151C26; border: none; outline: none;}
         QPushButton#addServer {background: transparent; border: 1px solid #415466;
@@ -980,12 +1022,16 @@ def main():
         QPushButton#settings {background: transparent; border: none; text-align: left;
                               color: #91A3B7; padding: 8px 8px;}
         QPushButton#settings:hover, QPushButton#addServer:hover {background: #20363D; color: #E2E8F0;}
-        QLabel#title {font-size: 20px; font-weight: bold;}
-        QLabel#metric, QLabel#reading {font-size: 16px; font-weight: bold;}
-        QLabel#amount {font-size: 24px; font-weight: bold;}
-        QFrame#tile, QFrame#tile QLabel {background: #1A2330;}
-        QFrame#tile {border: 1px solid #2A3544; border-radius: 8px;}
-        QProgressBar {background: #2A3544; border: none; border-radius: 2px;}
+        QLabel#title {font-size: 24px; font-weight: bold;}
+        QLabel#metric, QLabel#reading {font-size: 17px; font-weight: bold;}
+        QLabel#amount {font-size: 34px; font-weight: bold;}
+        QLabel#readingLarge {font-size: 26px; font-weight: bold;}
+        QFrame#tile, QFrame#tile QLabel {background: #18222F;}
+        QFrame#tile {border: 1px solid #283646; border-radius: 10px;}
+        QFrame#divider {background: #283646;}
+        QProgressBar {background: #304054; border: none; border-radius: 2px;}
+        QProgressBar#hostBar::chunk {background: #617D9E;}
+        QProgressBar#memoryBar::chunk {background: #81ABFF;}
         QProgressBar::chunk {background: #4ECDC4; border-radius: 2px;}
         QProgressBar[warning="true"]::chunk {background: #F59E0B;}
         QLineEdit, QPlainTextEdit, QSpinBox, QPushButton, QComboBox {background: #1A2330; padding: 6px 12px;
@@ -996,11 +1042,11 @@ def main():
         QPushButton#primary {background: #4ECDC4; color: #0b272b; font-weight: bold; border: none;}
         QPushButton#primary:hover {background: #72ede0;}
         QPushButton#remove {color: #ffb6a0;}
-        QTableWidget {background: #151C26; alternate-background-color: #18212C;
-                      border: 1px solid #2A3544; selection-background-color: #233440;
+        QTableWidget {background: #18222F; alternate-background-color: #18222F;
+                      border: 1px solid #283646; border-radius: 9px; selection-background-color: #233440;
                       selection-color: #E2E8F0; outline: 0;}
-        QTableWidget::item {padding: 3px 8px;}
-        QHeaderView::section {background: #1A2330; color: #8D9EB2; padding: 7px 6px;
+        QTableWidget::item {padding: 3px 8px; border-bottom: 1px solid #283646;}
+        QHeaderView::section {background: #18222F; color: #91A3B9; padding: 7px 6px;
                               border: none;}
         QToolTip {color: #e3edf6; background: #25313e; border: 1px solid #475a6d;}
         QScrollBar:vertical {background: #1a222c; width: 9px;}

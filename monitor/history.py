@@ -71,13 +71,13 @@ class LiveCharts(QWidget):
         font.setPixelSize(max(13, self.font().pixelSize() - 2))
         metrics = QFontMetrics(font)
         x = left + 21 + metrics.horizontalAdvance("100%")
-        top = self.fontMetrics().height() + 20
+        top = self.fontMetrics().height() + 27
         return QRectF(x, top, left + width - 16 - x, self.height() - top - metrics.height() - 15)
 
     def mouseMoveEvent(self, event):
         width = (self.width() - 16) / 2
-        gpu = event.x() > width
-        plot = self.plot_rect(width + 16 if gpu else 0, width)
+        gpu = event.x() < width
+        plot = self.plot_rect(0 if gpu else width + 16, width)
         if not self.samples or not plot.contains(QPointF(event.pos())):
             QToolTip.hideText()
             return
@@ -138,15 +138,21 @@ class LiveCharts(QWidget):
         painter.setRenderHint(QPainter.Antialiasing)
         now = time.monotonic()
         width = (self.width() - 16) / 2
-        for panel, names in enumerate((("CPU", "内存"), ("利用率", "显存"))):
+        for panel, names in enumerate((("利用率", "显存"), ("CPU", "内存"))):
+            gpu = panel == 0
             left = panel * (width + 16)
-            painter.setPen(QColor("#2A3544"))
-            painter.setBrush(QColor("#1A2330"))
+            painter.setPen(QColor("#283646"))
+            painter.setBrush(QColor("#18222F"))
             painter.drawRoundedRect(QRectF(left, 0, width, self.height()-1), 8, 8)
+            painter.setPen(QColor("#E1E9F5"))
+            title = "GPU 趋势" if gpu else "主机趋势"
+            if gpu and self.gpu_index is not None:
+                title = f"GPU {self.gpu_index} 趋势"
+            painter.drawText(QRectF(left + 16, 8, width / 2, 24), Qt.AlignVCenter, title)
             plot = self.draw_axes(painter, left, width)
             latest = self.samples[-1] if self.samples else None
             current = latest.host if latest else None
-            if panel and latest:
+            if gpu and latest:
                 current = latest.cards.get(self.gpu)
             painter.setPen(QPen(QColor("#F59E0B"), 1, Qt.DashLine))
             for sample in self.samples:
@@ -160,7 +166,7 @@ class LiveCharts(QWidget):
                 last = None
                 for sample in self.samples:
                     stamp = sample.stamp
-                    values = sample.cards.get(self.gpu, (None, None)) if panel else sample.host
+                    values = sample.cards.get(self.gpu, (None, None)) if gpu else sample.host
                     value = values[index]
                     if value is None or now - stamp > WINDOW:
                         last = None
@@ -175,10 +181,5 @@ class LiveCharts(QWidget):
                     last = stamp
                 painter.drawPath(path)
                 value = current[index] if current else None
-                if panel and index == 0 and self.gpu_index is not None:
-                    name = f"GPU {self.gpu_index}  {name}"
-                text = name + (f"   {value:.1f}%" if value is not None else "   —")
-                legend_width = (width - 32) / len(names)
-                painter.drawText(QRectF(left + 16 + index * legend_width, 6, legend_width,
-                                        self.fontMetrics().height() + 2),
-                                 Qt.AlignVCenter, text)
+                text = name + (f"  {value:.1f}%" if value is not None else "  —")
+                painter.drawText(QRectF(left + width - 218 + index * 104, 8, 100, 24), Qt.AlignVCenter, text)
