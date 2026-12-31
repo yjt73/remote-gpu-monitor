@@ -735,13 +735,11 @@ class MonitorComboBox(QComboBox):
 
 class LocalToggle(QCheckBox):
     def __init__(self):
-        super().__init__("监控本地 GPU")
+        super().__init__()
+        self.setAccessibleName("监控本地 GPU")
+        self.setFixedSize(44, 28)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.StrongFocus)
-
-    def sizeHint(self):
-        metrics = self.fontMetrics()
-        return QSize(metrics.horizontalAdvance(self.text()) + 62, max(36, metrics.height() + 10))
 
     def hitButton(self, position):
         return self.rect().contains(position)
@@ -750,18 +748,52 @@ class LocalToggle(QCheckBox):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing)
         checked = self.isChecked()
-        if self.hasFocus() and self.window().testAttribute(Qt.WA_KeyboardFocusChange):
-            painter.setPen(QColor("#65e6d9"))
-        else:
-            painter.setPen(QColor("#e3edf6" if checked or self.underMouse() else "#b2c5d7"))
-        painter.drawText(self.rect().adjusted(6, 0, -52, 0), Qt.AlignVCenter | Qt.AlignLeft, self.text())
-
-        track = QRect(self.width() - 46, (self.height() - 22) // 2, 40, 22)
+        track = QRect(0, 2, 44, 24)
         painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#50d9cb" if checked else "#46596c"))
-        painter.drawRoundedRect(track, 11, 11)
+        painter.setBrush(QColor("#55D8C1" if checked else "#46596c"))
+        painter.drawRoundedRect(track, 12, 12)
         painter.setBrush(QColor("#102c30" if checked else "#e3edf6"))
-        painter.drawEllipse(track.x() + (21 if checked else 3), track.y() + 3, 16, 16)
+        painter.drawEllipse(track.x() + (23 if checked else 3), track.y() + 3, 18, 18)
+
+
+class SettingsDialog(QDialog):
+    def __init__(self, parent):
+        super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
+        self.setWindowTitle("设置")
+        self.setObjectName("settingsDialog")
+        self.setFixedWidth(520)
+        self.options = QVBoxLayout(self)
+        self.options.setContentsMargins(26, 18, 28, 26)
+        self.options.setSpacing(18)
+        head = QHBoxLayout()
+        head.addWidget(label("设置", "font-size: 21px; font-weight: bold;"))
+        head.addStretch()
+        close = QPushButton("×")
+        close.setObjectName("closeSettings")
+        close.setAccessibleName("关闭设置")
+        close.setFixedSize(26, 26)
+        close.clicked.connect(self.reject)
+        head.addWidget(close)
+        self.options.addLayout(head)
+        self.local_toggle = LocalToggle()
+        self.add_option("监控本地 GPU", "在左侧列表中显示本机并采集 GPU 数据", self.local_toggle)
+
+    def add_option(self, title, description, control):
+        divider = QFrame()
+        divider.setObjectName("divider")
+        divider.setFixedHeight(1)
+        self.options.addWidget(divider)
+        row = QHBoxLayout()
+        row.setSpacing(16)
+        text = QVBoxLayout()
+        text.setSpacing(6)
+        text.addWidget(label(title, "font-size: 16px; font-weight: bold;"))
+        note = label(description, "font-size: 13px; color: #91A3B9;")
+        note.setWordWrap(True)
+        text.addWidget(note)
+        row.addLayout(text, 1)
+        row.addWidget(control, 0, Qt.AlignVCenter)
+        self.options.addLayout(row)
 
 
 class ServerListDelegate(QStyledItemDelegate):
@@ -834,13 +866,8 @@ class Dashboard(QWidget):
         settings.setObjectName("settings")
         settings.setCursor(Qt.PointingHandCursor)
         navigation.addWidget(settings)
-        self.settings_dialog = QDialog(self)
-        self.settings_dialog.setWindowTitle("设置")
-        self.settings_dialog.setMinimumWidth(320)
-        options = QVBoxLayout(self.settings_dialog)
-        options.setContentsMargins(20, 20, 20, 20)
-        self.local_toggle = LocalToggle()
-        options.addWidget(self.local_toggle)
+        self.settings_dialog = SettingsDialog(self)
+        self.local_toggle = self.settings_dialog.local_toggle
         settings.clicked.connect(self.settings_dialog.open)
         page.addWidget(sidebar)
         layout = QVBoxLayout()
@@ -1022,6 +1049,11 @@ def main():
         QPushButton#settings {background: transparent; border: none; text-align: left;
                               color: #91A3B7; padding: 8px 8px;}
         QPushButton#settings:hover, QPushButton#addServer:hover {background: #20363D; color: #E2E8F0;}
+        QDialog#settingsDialog {background: #18222F; border: 1px solid #283646; border-radius: 12px;}
+        QDialog#settingsDialog QLabel, QDialog#settingsDialog QCheckBox {background: transparent;}
+        QPushButton#closeSettings {background: transparent; border: none; padding: 0;
+                                   color: #91A3B9; font-size: 23px;}
+        QPushButton#closeSettings:hover {color: #E1E9F5;}
         QLabel#title {font-size: 24px; font-weight: bold;}
         QLabel#metric, QLabel#reading {font-size: 17px; font-weight: bold;}
         QLabel#amount {font-size: 34px; font-weight: bold;}
