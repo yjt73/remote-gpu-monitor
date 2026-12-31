@@ -13,6 +13,10 @@ build/
 dist/
 /docs/
 /AGENTS.md
+/requirements.txt
+/*.ps1
+/*.spec
+/installer/
 *.lnk
 *.sqlite3*
 *-preview.png
