@@ -1,16 +1,18 @@
 import ctypes
 import html
+import re
 from pathlib import Path
 import sys
 import tempfile
 import threading
 import time
+import winreg
 from dataclasses import replace
 from datetime import datetime
 from ipaddress import ip_address
 
-from PyQt5.QtCore import Qt, QEvent, QRect, QSize, QTimer, pyqtSignal, QObject
-from PyQt5.QtGui import QColor, QIcon, QPainter
+from PyQt5.QtCore import Qt, QEvent, QProcess, QRect, QSize, QTimer, QUrl, pyqtSignal, QObject
+from PyQt5.QtGui import QColor, QDesktopServices, QIcon, QPainter
 from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLayout, QDialog,
     QFormLayout, QGraphicsOpacityEffect, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget,
     QMessageBox, QPlainTextEdit, QSizePolicy, QSpinBox, QStackedWidget, QStyle, QStyledItemDelegate,
@@ -756,6 +758,24 @@ class LocalToggle(QCheckBox):
         painter.drawEllipse(track.x() + (23 if checked else 3), track.y() + 3, 18, 18)
 
 
+def installed_uninstaller():
+    """只允许当前安装实例启动其注册的 Inno Setup 卸载程序。"""
+    if not getattr(sys, "frozen", False):
+        return None
+    key = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\GPU-Monitor_is1"
+    try:
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, key) as entry:
+            executable = Path(winreg.QueryValueEx(entry, "UninstallString")[0].strip('"')).resolve()
+        current = Path(sys.executable).resolve()
+        if (current == executable.parent / "bin" / "GPU-Monitor.exe"
+                and re.fullmatch(r"unins\d{3}\.exe", executable.name, re.IGNORECASE)
+                and executable.is_file()):
+            return executable
+    except (OSError, ValueError):
+        return None
+    return None
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent):
         super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
@@ -777,6 +797,37 @@ class SettingsDialog(QDialog):
         self.options.addLayout(head)
         self.local_toggle = LocalToggle()
         self.add_option("监控本地 GPU", "在左侧列表中显示本机并采集 GPU 数据", self.local_toggle)
+        self.uninstaller = installed_uninstaller()
+        uninstall = QPushButton("卸载软件")
+        uninstall.setFixedSize(112, 38)
+        uninstall.setObjectName("uninstall")
+        uninstall.setAutoDefault(False)
+        uninstall.setCursor(Qt.PointingHandCursor)
+        uninstall.clicked.connect(self.uninstall)
+        if self.uninstaller:
+            description = "卸载安装版会清除已保存的连接和 SSH 密码，\n便携版也会失去这些连接。"
+        else:
+            description = "便携版需关闭程序后手动删除所在文件夹。\n已保存的连接和 SSH 密码会保留。"
+        self.add_option("卸载 GPU Monitor", description, uninstall)
+
+    def uninstall(self):
+        if not self.uninstaller:
+            folder = Path(sys.executable).resolve().parent
+            if not getattr(sys, "frozen", False):
+                folder = Path(__file__).resolve().parent.parent
+            if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder))):
+                QMessageBox.warning(self, "无法打开目录", "请在文件资源管理器中打开程序所在目录。")
+            return
+        message = "将关闭 GPU Monitor 并启动卸载程序。确认卸载后，安装版和便携版共用的连接及 SSH 密码都会被清除。"
+        if QMessageBox.question(self, "卸载 GPU Monitor", message,
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        started, _ = QProcess.startDetached(str(self.uninstaller), [], str(self.uninstaller.parent))
+        if not started:
+            QMessageBox.warning(self, "卸载失败", "无法启动卸载程序，请从 Windows 的「已安装的应用」重试。")
+            return
+        self.close()
+        self.parent().close()
 
     def add_option(self, title, description, control):
         divider = QFrame()
@@ -787,6 +838,7 @@ class SettingsDialog(QDialog):
         row.setSpacing(16)
         text = QVBoxLayout()
         text.setSpacing(6)
+        text.setAlignment(Qt.AlignVCenter)
         text.addWidget(label(title, "font-size: 16px; font-weight: bold;"))
         note = label(description, "font-size: 13px; color: #91A3B9;")
         note.setWordWrap(True)
@@ -1054,6 +1106,9 @@ def main():
         QPushButton#closeSettings {background: transparent; border: none; padding: 0;
                                    color: #91A3B9; font-size: 23px;}
         QPushButton#closeSettings:hover {color: #E1E9F5;}
+        QPushButton#uninstall {background: #392831; border: 1px solid #70414C;
+                              color: #FF9A9F; font-weight: bold;}
+        QPushButton#uninstall:hover {background: #4A303B;}
         QLabel#title {font-size: 24px; font-weight: bold;}
         QLabel#metric, QLabel#reading {font-size: 17px; font-weight: bold;}
         QLabel#amount {font-size: 34px; font-weight: bold;}

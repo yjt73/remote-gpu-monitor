@@ -71,6 +71,8 @@ python -m pip install -r requirements.txt
 
 **安装版和便携版共用本机连接配置。** 卸载安装版后，便携版也需要重新添加服务器。仅删除便携版目录时，Windows 会保留连接和凭据。
 
+左下角「设置」中的「卸载软件」会识别当前运行的版本。安装版确认后关闭主窗口并启动卸载程序，仍需在卸载程序中确认。便携版打开所在文件夹，关闭程序后可手动删除该文件夹。
+
 ### 为安装包签名
 
 使用本地代码签名证书时，先安装 [Windows SDK](https://learn.microsoft.com/en-us/windows/win32/seccrypto/signtool)，将 `signtool.exe` 所在目录加入 PATH。证书及其私钥须能通过当前用户的 Windows 个人证书库访问。用下面的命令查看证书指纹。
