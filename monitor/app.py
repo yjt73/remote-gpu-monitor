@@ -408,6 +408,30 @@ class GPUCard(QFrame):
         fields["温度"].setStyleSheet("color: #F59E0B;" if (card["temp"] or 0) >= 80 else "")
 
 
+class ViewToggle(QPushButton):
+    def __init__(self):
+        super().__init__()
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setStyleSheet("padding-right: 36px;")
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        # Draw the arrow independently of platform font fallback.
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.translate(self.width() - 20, self.height() // 2)
+        pen = painter.pen()
+        pen.setColor(self.palette().buttonText().color())
+        pen.setWidthF(1.5)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        painter.drawLine(-7, 0, 7, 0)
+        for side in (-1, 1):
+            painter.drawLine(side * 7, 0, side * 3, -4)
+            painter.drawLine(side * 7, 0, side * 3, 4)
+
+
 class Server(QWidget):
     def __init__(self, dashboard, host, client=None, data=None):
         super().__init__()
@@ -457,17 +481,24 @@ class Server(QWidget):
         self.gpu_selector.currentIndexChanged.connect(self.select_gpu)
         gpu_header.addWidget(self.gpu_selector)
         gpu_header.addStretch()
+        layout.addLayout(gpu_header)
+
+        self.gpu_actions = QWidget()
+        actions = QHBoxLayout(self.gpu_actions)
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(12)
         clear_trends = QPushButton("清除趋势")
         clear_trends.setToolTip("清空当前连接的 GPU 和主机趋势，从下次采集重新开始")
-        gpu_header.addWidget(clear_trends)
+        clear_trends.setFixedHeight(36)
+        actions.addWidget(clear_trends)
         self.details_button = QPushButton("GPU 详情")
         self.details_button.clicked.connect(lambda: self.show_gpu_details(self.gpu_selector.currentIndex(), 0))
-        gpu_header.addWidget(self.details_button)
-        self.table_mode = QPushButton("紧凑表格")
-        self.table_mode.setCheckable(True)
+        self.table_mode = ViewToggle()
         self.table_mode.toggled.connect(self.change_gpu_view)
-        gpu_header.addWidget(self.table_mode)
-        layout.addLayout(gpu_header)
+        for button in (self.details_button, self.table_mode):
+            button.setEnabled(False)
+            button.setFixedHeight(36)
+            actions.addWidget(button)
         self.gpu_card = GPUCard()
         layout.addWidget(self.gpu_card)
         self.gpus = MetricsTable(
@@ -478,7 +509,7 @@ class Server(QWidget):
         self.gpus.cellDoubleClicked.connect(self.show_gpu_details)
         self.gpus.setAccessibleDescription("双击 GPU 行查看详情")
         layout.addWidget(self.gpus)
-        self.gpus.hide()
+        self.table_mode.setChecked(True)
         layout.addLayout(summary)
         self.charts = LiveCharts()
         clear_trends.clicked.connect(self.charts.clear)
@@ -550,10 +581,7 @@ class Server(QWidget):
         self.system[2].update_value(value(free, " TiB", 2), "/ " + value(disk, " TiB", 2),
                                     100 * (1 - free / disk) if disk and free is not None else None)
         self.system[2].setToolTip("进度条表示磁盘已用比例")
-        first_sample = not self.cards
         self.cards = data["cards"]
-        if first_sample and len(self.cards) >= 4:
-            self.table_mode.setChecked(True)
         self.process_error = data["process_error"]
         self.all_gpus.setVisible(len(self.cards) > 1)
         self.charts.record(data, self.feed.interval if interval is None else interval)
@@ -573,7 +601,10 @@ class Server(QWidget):
     def change_gpu_view(self, compact):
         self.gpu_card.setVisible(not compact and bool(self.cards))
         self.gpus.setVisible(compact and bool(self.cards))
-        self.table_mode.setText("卡片视图" if compact else "紧凑表格")
+        current, target = ("紧凑表格", "卡片视图") if compact else ("卡片视图", "紧凑表格")
+        self.table_mode.setText(current)
+        self.table_mode.setToolTip(f"点击切换到{target}")
+        self.table_mode.setAccessibleName(f"当前为{current}，点击切换到{target}")
         self.gpu_selector.setVisible(not compact and len(self.cards) > 1)
         self.gpu_name.setVisible(compact or len(self.cards) <= 1)
         self.gpu_name.setText("GPU 列表" if compact else self.gpu_selector.currentText())
@@ -1022,7 +1053,7 @@ class Dashboard(QWidget):
         layout.setSpacing(16)
         page.addLayout(layout, 1)
         top = QHBoxLayout()
-        top.setSpacing(20)
+        top.setSpacing(12)
         self.heading = label("")
         self.heading.setObjectName("title")
         top.addWidget(self.heading)
@@ -1031,14 +1062,19 @@ class Dashboard(QWidget):
         top.addStretch()
         top.addWidget(label("刷新间隔", "color: #8D9EB2;"))
         self.interval = MonitorComboBox()
+        self.interval.setFixedHeight(36)
         for seconds in (1, 2, 5, 10):
             self.interval.addItem(f"{seconds} 秒", seconds)
         self.interval.setCurrentIndex(self.interval.findData(5))
         self.interval.currentIndexChanged.connect(self.set_interval)
         top.addWidget(self.interval)
         refresh = QPushButton("立即刷新")
+        refresh.setFixedHeight(36)
         refresh.clicked.connect(self.refresh)
         top.addWidget(refresh)
+        self.action_stack = QStackedWidget()
+        self.action_stack.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+        top.addWidget(self.action_stack)
         layout.addLayout(top)
         self.stack = QStackedWidget()
         # 隐藏的多卡页不应限制当前页面的窗口高度。
@@ -1067,9 +1103,10 @@ class Dashboard(QWidget):
         if 0 <= row < len(self.servers):
             self.stack.setCurrentIndex(row)
             server = self.servers[row]
+            self.action_stack.setCurrentWidget(server.gpu_actions)
             self.update_time(server, server.last if server.feed.host is None and not server.charts.disconnected else "")
             title = self.tabs.item(row).text()
-            self.heading.setText(self.heading.fontMetrics().elidedText(title, Qt.ElideRight, 400))
+            self.heading.setText(self.heading.fontMetrics().elidedText(title, Qt.ElideRight, 280))
             self.heading.setToolTip(html.escape(title))
         else:
             self.heading.clear()
@@ -1088,6 +1125,7 @@ class Dashboard(QWidget):
         self.tabs.setVisible(bool(self.servers))
         self.tabs.setMaximumHeight(self.tabs.count() * 67)
         self.stack.setVisible(bool(self.servers))
+        self.action_stack.setVisible(bool(self.servers))
 
     def toggle_local(self, enabled):
         config = collector.settings()
@@ -1108,6 +1146,7 @@ class Dashboard(QWidget):
             index = len(self.servers)
         self.servers.insert(index, server)
         self.stack.insertWidget(index, server)
+        self.action_stack.insertWidget(index, server.gpu_actions)
         server.fit_rows()
         item = QListWidgetItem("本机" if host is None else host.name)
         item.setSizeHint(QSize(0, 67))
@@ -1124,6 +1163,8 @@ class Dashboard(QWidget):
         server.feed.stop()
         self.servers.remove(server)
         self.stack.removeWidget(server)
+        self.action_stack.removeWidget(server.gpu_actions)
+        server.gpu_actions.deleteLater()
         self.tabs.takeItem(index)
         self.switch_server(self.tabs.currentRow())
         server.deleteLater()
