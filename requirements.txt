@@ -1,0 +1,5 @@
+PyQt5==5.15.11
+PyQt5-sip==12.15.0
+paramiko==5.1.0
+pywin32-ctypes==0.2.3
+PyInstaller==6.22.3
