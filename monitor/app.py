@@ -9,6 +9,7 @@ import time
 import winreg
 from dataclasses import replace
 from datetime import datetime
+from http.client import HTTPException
 from ipaddress import ip_address
 
 from PyQt5.QtCore import Qt, QEvent, QProcess, QRect, QSize, QTimer, QUrl, pyqtSignal, QObject
@@ -20,6 +21,7 @@ from PyQt5.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QHBoxLa
 import paramiko
 import collector
 import local_gpu
+import updates
 from history import LiveCharts
 
 
@@ -777,6 +779,9 @@ def installed_uninstaller():
 
 
 class SettingsDialog(QDialog):
+    checked = pyqtSignal(str, str)
+    available = pyqtSignal(str)
+
     def __init__(self, parent):
         super().__init__(parent, Qt.Dialog | Qt.FramelessWindowHint)
         self.setWindowTitle("设置")
@@ -797,6 +802,28 @@ class SettingsDialog(QDialog):
         self.options.addLayout(head)
         self.local_toggle = LocalToggle()
         self.add_option("监控本地 GPU", "在左侧列表中显示本机并采集 GPU 数据", self.local_toggle)
+        self.auto_updates = LocalToggle()
+        self.auto_updates.setAccessibleName("自动检查更新")
+        self.auto_updates.setChecked(collector.settings().value("autoUpdates", True, type=bool))
+        self.add_option("自动检查更新", "启动时及运行期间每小时检查 GitHub 正式版", self.auto_updates)
+        self.update_button = QPushButton("检查更新")
+        self.update_button.setFixedSize(112, 38)
+        self.update_button.setAutoDefault(False)
+        self.update_button.setCursor(Qt.PointingHandCursor)
+        self.update_button.clicked.connect(self.check_update)
+        self.update_note = self.add_option("软件更新", f"当前版本 v{updates.VERSION}", self.update_button)
+        self.update_note.setTextFormat(Qt.RichText)
+        self.update_note.setTextInteractionFlags(Qt.TextBrowserInteraction)
+        self.update_note.linkActivated.connect(self.open_release)
+        self.release_tag = ""
+        self.checked.connect(self.show_result)
+        self.update_timer = QTimer(self)
+        self.update_timer.setInterval(3600000)
+        self.update_timer.timeout.connect(self.check_update)
+        self.auto_updates.toggled.connect(self.toggle_updates)
+        if self.auto_updates.isChecked() and "--check" not in sys.argv:
+            self.update_timer.start()
+            QTimer.singleShot(2500, self.check_on_start)
         self.uninstaller = installed_uninstaller()
         uninstall = QPushButton("卸载软件")
         uninstall.setFixedSize(112, 38)
@@ -809,6 +836,61 @@ class SettingsDialog(QDialog):
         else:
             description = "便携版需关闭程序后手动删除所在文件夹。\n已保存的连接和 SSH 密码会保留。"
         self.add_option("卸载 GPU Monitor", description, uninstall)
+
+    def check_on_start(self):
+        if self.update_timer.isActive():
+            self.check_update()
+
+    def toggle_updates(self, enabled):
+        collector.settings().setValue("autoUpdates", enabled)
+        if enabled:
+            self.update_timer.start()
+            self.check_update()
+        else:
+            self.update_timer.stop()
+
+    def check_update(self):
+        if not self.update_button.isEnabled():
+            return
+        self.update_button.setEnabled(False)
+        self.update_button.setText("检查中…")
+        threading.Thread(target=self.fetch_release, daemon=True).start()
+
+    def fetch_release(self):
+        try:
+            result = updates.latest_update()
+        except (OSError, ValueError, EOFError, RecursionError, HTTPException) as exc:
+            reason = getattr(exc, "reason", exc)
+            if isinstance(reason, FileNotFoundError):
+                result = "", "缺少运行文件，请重新安装或解压"
+            elif isinstance(reason, TimeoutError):
+                result = "", "连接超时，请稍后重试"
+            elif isinstance(reason, ValueError):
+                result = "", "无法解析版本信息"
+            else:
+                result = "", "无法连接 GitHub，请稍后重试"
+        try:
+            self.checked.emit(*result)
+        except RuntimeError:
+            pass  # The window was destroyed during the request.
+
+    def show_result(self, tag, error):
+        self.update_button.setEnabled(True)
+        self.update_button.setText("重新检查" if error else "检查更新")
+        if not error:
+            self.release_tag = tag
+            self.available.emit(tag)
+        status = error or (f"可更新至 {tag}" if tag else "已是最新版本")
+        text = f"当前版本 v{updates.VERSION}  ·  {status}"
+        if self.release_tag:
+            text += '<br><a href="release" style="color:#4ECDC4">查看更新说明并下载 ↗</a>'
+        self.update_note.setText(text)
+        self.adjustSize()
+
+    def open_release(self):
+        if self.release_tag and not QDesktopServices.openUrl(
+                QUrl(f"{updates.RELEASES}/tag/{self.release_tag}")):
+            QMessageBox.warning(self, "无法打开浏览器", f"请访问 {updates.RELEASES}")
 
     def uninstall(self):
         if not self.uninstaller:
@@ -846,6 +928,7 @@ class SettingsDialog(QDialog):
         row.addLayout(text, 1)
         row.addWidget(control, 0, Qt.AlignVCenter)
         self.options.addLayout(row)
+        return note
 
 
 class ServerListDelegate(QStyledItemDelegate):
@@ -914,11 +997,18 @@ class Dashboard(QWidget):
         add.clicked.connect(lambda: self.configure())
         navigation.addWidget(add)
         navigation.addStretch()
+        notice = QPushButton()
+        notice.setCursor(Qt.PointingHandCursor)
+        notice.hide()
+        navigation.addWidget(notice)
         settings = QPushButton("⚙    设置")
         settings.setObjectName("settings")
         settings.setCursor(Qt.PointingHandCursor)
         navigation.addWidget(settings)
         self.settings_dialog = SettingsDialog(self)
+        notice.clicked.connect(self.settings_dialog.open)
+        self.settings_dialog.available.connect(lambda tag: notice.setText(f"发现新版 {tag}"))
+        self.settings_dialog.available.connect(lambda tag: notice.setVisible(bool(tag)))
         self.local_toggle = self.settings_dialog.local_toggle
         settings.clicked.connect(self.settings_dialog.open)
         page.addWidget(sidebar)
