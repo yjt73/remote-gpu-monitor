@@ -481,7 +481,7 @@ class Server(QWidget):
         self.gpus.cellDoubleClicked.connect(self.show_gpu_details)
         self.gpus.setAccessibleDescription("双击 GPU 行查看详情")
         layout.addWidget(self.gpus)
-        self.gpus.hide()
+        self.table_mode.setChecked(True)
         layout.addLayout(summary)
         self.charts = LiveCharts()
         self.charts.expired.connect(self.update_statistics)
@@ -552,10 +552,7 @@ class Server(QWidget):
         self.system[2].update_value(value(free, " TiB", 2), "/ " + value(disk, " TiB", 2),
                                     100 * (1 - free / disk) if disk and free is not None else None)
         self.system[2].setToolTip("进度条表示磁盘已用比例")
-        first_sample = not self.cards
         self.cards = data["cards"]
-        if first_sample and len(self.cards) >= 4:
-            self.table_mode.setChecked(True)
         self.process_error = data["process_error"]
         self.all_gpus.setVisible(len(self.cards) > 1)
         self.charts.record(data, self.feed.interval)
