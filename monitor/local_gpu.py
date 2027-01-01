@@ -75,8 +75,13 @@ def collect():
     if result.returncode:
         message = (result.stderr or result.stdout).decode("utf-8", errors="replace")
         raise RuntimeError("本机 GPU 采集失败 · " + (message.strip() or "请检查 NVIDIA 驱动"))
+    # Windows 驱动可能按系统 ANSI 代码页输出本地化的进程名。
     try:
-        report, gpus, cards = probe.parse_report(result.stdout)
+        output = result.stdout.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        output = result.stdout.decode("mbcs", errors="replace")
+    try:
+        report, gpus, cards = probe.parse_report(output)
     except ParseError:
         raise RuntimeError("无法解析本机 nvidia-smi 输出") from None
     if not cards:

@@ -39,7 +39,7 @@ class TitleBarTheme(QObject):
 
 
 class Feed(QObject):
-    ready = pyqtSignal(dict)
+    ready = pyqtSignal(dict, float)
     failed = pyqtSignal(str)
 
     def __init__(self, host, client=None):
@@ -65,8 +65,9 @@ class Feed(QObject):
                     if self.client is None:
                         self.client = collector.connect(self.host)
                     data = collector.snapshot(self.client, self.host)
-                self.ready.emit(data)
-                delay = max(0.1, self.interval - (time.monotonic() - start))
+                elapsed = time.monotonic() - start
+                delay = max(0.1, self.interval - elapsed)
+                self.ready.emit(data, elapsed + delay)
             except Exception as exc:
                 if self.client:
                     self.client.close()
@@ -456,6 +457,9 @@ class Server(QWidget):
         self.gpu_selector.currentIndexChanged.connect(self.select_gpu)
         gpu_header.addWidget(self.gpu_selector)
         gpu_header.addStretch()
+        clear_trends = QPushButton("清除趋势")
+        clear_trends.setToolTip("清空当前连接的 GPU 和主机趋势，从下次采集重新开始")
+        gpu_header.addWidget(clear_trends)
         self.details_button = QPushButton("GPU 详情")
         self.details_button.clicked.connect(lambda: self.show_gpu_details(self.gpu_selector.currentIndex(), 0))
         gpu_header.addWidget(self.details_button)
@@ -477,6 +481,7 @@ class Server(QWidget):
         self.gpus.hide()
         layout.addLayout(summary)
         self.charts = LiveCharts()
+        clear_trends.clicked.connect(self.charts.clear)
         self.charts.expired.connect(self.update_statistics)
         layout.addWidget(self.charts, 1)
         self.process_title = label("GPU 进程")
@@ -522,7 +527,7 @@ class Server(QWidget):
         else:
             self.status.setText(message)
 
-    def show_data(self, data):
+    def show_data(self, data, interval=None):
         if self.metrics.graphicsEffect() is not None:
             self.metrics.setGraphicsEffect(None)
         self.last = datetime.now().strftime("%H:%M:%S")
@@ -551,7 +556,7 @@ class Server(QWidget):
             self.table_mode.setChecked(True)
         self.process_error = data["process_error"]
         self.all_gpus.setVisible(len(self.cards) > 1)
-        self.charts.record(data, self.feed.interval)
+        self.charts.record(data, self.feed.interval if interval is None else interval)
         self.update_gpus()
 
     def fit_rows(self):

@@ -13,7 +13,7 @@ WINDOW = 120
 
 class Sample(NamedTuple):
     stamp: float
-    interval: int
+    interval: float
     host: tuple
     cards: dict
     time: str
@@ -48,6 +48,12 @@ class LiveCharts(QWidget):
             self.expired.emit()
         self.update()
 
+    def clear(self):
+        self.samples.clear()
+        QToolTip.hideText()
+        self.expired.emit()
+        self.update()
+
     def record(self, data, interval):
         now = time.monotonic()
         ram, available = data["ram"], data["available"]
@@ -55,7 +61,10 @@ class LiveCharts(QWidget):
         cards = {c["uuid"]: (c["util"], 100 * c["used"] / c["total"]
                              if c["total"] and c["used"] is not None else None, c["used"])
                  for c in data["cards"]}
-        gap = bool(self.samples and (self.disconnected or now - self.samples[-1].stamp > 1.6 * interval))
+        # 相邻采集耗时可能不同，较慢的一轮会拉长两次结果之间的间隔。
+        previous = self.samples[-1] if self.samples else None
+        gap = bool(previous and (self.disconnected or
+                                 now - previous.stamp > 1.6 * max(previous.interval, interval)))
         self.samples.append(Sample(now, interval, host, cards, datetime.now().strftime("%H:%M:%S"), gap))
         self.disconnected = False
         self.refresh()
