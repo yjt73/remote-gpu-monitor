@@ -407,6 +407,30 @@ class GPUCard(QFrame):
         fields["温度"].setStyleSheet("color: #F59E0B;" if (card["temp"] or 0) >= 80 else "")
 
 
+class ViewToggle(QPushButton):
+    def __init__(self):
+        super().__init__()
+        self.setCheckable(True)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setStyleSheet("padding-right: 36px;")
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        # Draw the arrow independently of platform font fallback.
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.translate(self.width() - 20, self.height() // 2)
+        pen = painter.pen()
+        pen.setColor(self.palette().buttonText().color())
+        pen.setWidthF(1.5)
+        pen.setCapStyle(Qt.RoundCap)
+        painter.setPen(pen)
+        painter.drawLine(-7, 0, 7, 0)
+        for side in (-1, 1):
+            painter.drawLine(side * 7, 0, side * 3, -4)
+            painter.drawLine(side * 7, 0, side * 3, 4)
+
+
 class Server(QWidget):
     def __init__(self, dashboard, host, client=None, data=None):
         super().__init__()
@@ -464,8 +488,7 @@ class Server(QWidget):
         actions.setSpacing(12)
         self.details_button = QPushButton("GPU 详情")
         self.details_button.clicked.connect(lambda: self.show_gpu_details(self.gpu_selector.currentIndex(), 0))
-        self.table_mode = QPushButton("紧凑表格")
-        self.table_mode.setCheckable(True)
+        self.table_mode = ViewToggle()
         self.table_mode.toggled.connect(self.change_gpu_view)
         for button in (self.details_button, self.table_mode):
             button.setEnabled(False)
@@ -572,7 +595,10 @@ class Server(QWidget):
     def change_gpu_view(self, compact):
         self.gpu_card.setVisible(not compact and bool(self.cards))
         self.gpus.setVisible(compact and bool(self.cards))
-        self.table_mode.setText("卡片视图" if compact else "紧凑表格")
+        current, target = ("紧凑表格", "卡片视图") if compact else ("卡片视图", "紧凑表格")
+        self.table_mode.setText(current)
+        self.table_mode.setToolTip(f"点击切换到{target}")
+        self.table_mode.setAccessibleName(f"当前为{current}，点击切换到{target}")
         self.gpu_selector.setVisible(not compact and len(self.cards) > 1)
         self.gpu_name.setVisible(compact or len(self.cards) <= 1)
         self.gpu_name.setText("GPU 列表" if compact else self.gpu_selector.currentText())
