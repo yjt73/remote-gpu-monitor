@@ -62,21 +62,7 @@ def read_jobs(gpus, cards):
         metrics = process_metrics(output)
     except (subprocess.SubprocessError, OSError):
         metrics = {}
-    for gpu, card in zip(gpus, cards):
-        jobs = {}
-        for proc in gpu.findall("processes/process_info"):
-            pid = proc.findtext("pid", "")
-            if pid.isdigit():
-                jobs[pid] = dict(pid=pid, kind=proc.findtext("type"),
-                                 memory=number(proc.findtext("used_memory")),
-                                 command=proc.findtext("process_name"))
-        for (index, pid), row in metrics.items():
-            if index != card["index"]:
-                continue
-            job = jobs.setdefault(pid, dict(pid=pid, kind=row.get("type"),
-                                            memory=number(row.get("fb")), command=row.get("command")))
-            job.update(sm=number(row.get("sm")), bandwidth=number(row.get("mem")))
-        card["jobs"] = list(jobs.values())
+    merge_jobs(gpus, cards, metrics)
 
     pids = {job["pid"] for card in cards for job in card["jobs"]}
     if not pids:
@@ -96,18 +82,41 @@ def read_jobs(gpus, cards):
             job.update(processes.get(job["pid"], {}))
 
 
+def merge_jobs(gpus, cards, metrics):
+    for gpu, card in zip(gpus, cards):
+        jobs = {}
+        for proc in gpu.findall("processes/process_info"):
+            pid = proc.findtext("pid", "")
+            if pid.isdigit():
+                jobs[pid] = dict(pid=pid, kind=proc.findtext("type"),
+                                 memory=number(proc.findtext("used_memory")),
+                                 command=proc.findtext("process_name"))
+        for (index, pid), row in metrics.items():
+            if index != card["index"]:
+                continue
+            job = jobs.setdefault(pid, dict(pid=pid, kind=row.get("type"),
+                                            memory=number(row.get("fb")), command=row.get("command")))
+            job.update(sm=number(row.get("sm")), bandwidth=number(row.get("mem")))
+        card["jobs"] = list(jobs.values())
+
+
 def cpu():
     with open("/proc/stat") as stat:
         values = list(map(int, stat.readline().split()[1:9]))
     return sum(values), values[3] + values[4]
 
 
-def collect():
-    start, idle = cpu()
-    output = subprocess.check_output(["nvidia-smi", "-q", "-x"], timeout=5)
+def parse_report(output):
     report = ET.fromstring(output)
     gpus = report.findall("gpu")
     cards = [read_gpu(gpu, index) for index, gpu in enumerate(gpus)]
+    return report, gpus, cards
+
+
+def collect():
+    start, idle = cpu()
+    output = subprocess.check_output(["nvidia-smi", "-q", "-x"], timeout=5)
+    report, gpus, cards = parse_report(output)
     process_error = False
     try:
         read_jobs(gpus, cards)
